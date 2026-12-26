@@ -142,6 +142,9 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid 
 <div id="history" class="empty">لا توجد تقارير محفوظة بعد.</div>
 </section>
 </div>
+<details class="panel no-print" id="usersBox" hidden><summary><b>👥 المستخدمون</b></summary>
+<div class="field"><label>الاسم</label><input id="uName"></div><div class="field"><label>الإيميل</label><input id="uEmail" type="email" dir="ltr" autocomplete="off"></div><div class="field"><label>كلمة السر</label><input id="uPass" type="password" dir="ltr" autocomplete="new-password"></div><div class="field"><label>الصلاحية</label><select id="uRole"></select></div><button type="button" class="primary" id="uAdd">➕ إضافة مستخدم</button><div id="userList"></div>
+<button type="button" class="secondary" id="tryOp">👷 تجربة وضع المشغل</button></details>
 <details id="listPanel" class="panel no-print" hidden><summary><b>إدارة القوائم (إضافة وحذف الأصناف)</b></summary>
 <div class="field"><label for="listKind">القائمة</label><select id="listKind"><option value="sector">القطاع</option><option value="feed">نوع العلف</option><option value="drug">الإضافة العلاجية</option><option value="station">المحطات</option><option value="dept">إدارات الأعطال</option><option value="planned">أسباب التوقف المخطط</option><option value="lossDept">جهات اعتماد الفاقد والمرتجعات</option><option value="contact">المبلَّغون بالعطل</option></select></div>
 <div class="field"><label for="newItem">صنف جديد</label><input id="newItem" type="text"></div>
@@ -286,6 +289,7 @@ async function sync(){
  try{
   const me=await rest('profiles?select=user_id,full_name,role');
   const mine=me.find(p=>p.user_id===session.uid);
+  if(mine&&mine.role==='pending'){localStorage.removeItem('premix-session');location.reload();return}
   if(!mine)throw new Error('الحساب غير مفعّل');
   if(session.role!==mine.role){session.role=mine.role;jset('premix-session',session)}
   jset(key('names'),Object.fromEntries(me.map(p=>[p.user_id,p.full_name])));
@@ -322,7 +326,7 @@ async function login(){
  try{
   const t=await api('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});
   const p=await api('/rest/v1/profiles?select=full_name,role&user_id=eq.'+t.user.id,{token:t.access_token});
-  if(!p[0])throw new Error('الحساب غير مفعّل');
+  if(!p[0]||p[0].role==='pending')throw new Error('الحساب غير مفعّل');
   session={...keep(t),uid:t.user.id,email,name:p[0].full_name,role:p[0].role};jset('premix-session',session);
   const old=jget('premixReports',[]);
   if(old.length&&confirm(`يوجد ${old.length} تقرير محفوظ على الجهاز. هل ترفعها على حسابك؟`)){
@@ -337,7 +341,7 @@ function startCloud(){
  $('logout').onclick=()=>{if(getSaved().some(x=>x.dirty)&&!confirm('توجد تقارير لم تُرفع بعد. ستبقى على الجهاز وتُرفع عند دخولك مرة أخرى. خروج؟'))return;localStorage.removeItem('premix-session');location.reload()};
  applyRole();
  if(!session){showLogin();return}
- $('who').textContent=session.name+(isAdmin()?' (مدير)':'');
+ $('who').textContent=session.name+(isAdmin()?' (مدير)':session.role==='operator'?' (مشغل)':'');
  if(!$('author').value)$('author').value=session.name;
  window.addEventListener('online',sync);sync();
 }
@@ -393,7 +397,7 @@ function addStop(){
  const planned=val('sType')==='مخطط';
  if(!val('sDesc')||(!planned&&!val('sTo'))){toast('اكتب الوصف واسم الشخص المبلَّغ');return}
  const run=all('order').find(o=>o.start&&!o.end);
- const s={id:newId('s'),kind:'stop',date:today(),type:val('sType'),dept:val('sDept'),desc:val('sDesc'),to:val('sTo'),reporter:myName(),order:run?`${run.sector} - ${run.station}`:'',start:new Date().toISOString()};
+ const s={id:newId('s'),kind:'stop',date:today(),type:val('sType'),dept:isOp()?'غير محدد':val('sDept'),desc:val('sDesc'),to:val('sTo'),reporter:myName(),order:run?`${run.sector} - ${run.station}`:'',start:new Date().toISOString()};
  if(!planned)window.open('https://wa.me/?text='+encodeURIComponent(`بلاغ عطل - وحدة البريمكسات\nالإدارة: ${s.dept}\nالوصف: ${s.desc}\nأمر الإنتاج: ${s.order||'—'}\nالمبلِّغ: ${s.reporter}\nإلى: ${s.to}\nوقت البلاغ: ${s.date} ${clock(s.start)}`),'_blank');
  put(s);$('sDesc').value='';
 }
@@ -570,7 +574,7 @@ function summaryImage(){
 const shareImg=c=>c&&c.toBlob(async b=>{const f=new File([b],'report.png',{type:'image/png'});try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else downloadImg(c)}catch(e){}});
 function startNav(){
  const up=(id,s)=>$(id).closest(s);
- const tabs={home:['🏠','الرئيسية',[up('dash','section')]],prod:['🏭','الإنتاج',[up('orders','section')]],stop:['⛔','التوقفات',[up('stops','section')]],rep:['📄','التقارير',[up('dayPrint','section'),$('imgReport')]],rec:['💡','التوصيات',[up('recs','details')]],doc:['🗂️','الأرشيف',[up('docs','details')]],set:['⚙️','الإعدادات',[up('myName','details'),$('planBox'),$('rateBox'),$('shiftBox'),$('listPanel')]]};
+ const tabs={home:['🏠','الرئيسية',[up('dash','section')]],prod:['🏭','الإنتاج',[up('orders','section')]],stop:['⛔','التوقفات',[up('stops','section')]],rep:['📄','التقارير',[up('dayPrint','section'),$('imgReport')]],rec:['💡','التوصيات',[up('recs','details')]],doc:['🗂️','الأرشيف',[up('docs','details')]],set:['⚙️','الإعدادات',[up('myName','details'),$('planBox'),$('rateBox'),$('shiftBox'),$('usersBox'),$('listPanel')]]};
  up('history','section').classList.add('off');
  const nav=document.createElement('nav');nav.className='no-print';nav.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:40;display:grid;grid-template-columns:repeat(7,1fr);background:#0b3163;padding:4px 2px calc(4px + env(safe-area-inset-bottom))';
  const go=k=>{for(const [n,[,,els]] of Object.entries(tabs))els.forEach(e=>e.classList.toggle('off',n!==k));[...nav.children].forEach(b=>b.style.background=b.dataset.k===k?'#1b7fd4':'none');scrollTo(0,0)};
@@ -662,6 +666,50 @@ function drawBottom(x,y,adds,lines,bh,chicken){
  txt(x,'ملاحظة:',1365,y+40,34,'#0b3163',300,'right');lines.forEach((l,i)=>txt(x,l,1182,y+85+i*36,26,'#0b3163',520));
 }
 const bottomH=(adds,lines)=>{const n=adList(adds).length;return Math.max(150,80+lines.length*36,n>1?100+n*50:0)};
+const isTry=()=>isAdmin()&&localStorage.getItem('premix-try-op')==='1';
+const isOp=()=>!!session&&(session.role==='operator'||isTry());
+const renderOpsFull=renderOps;
+renderOps=function(){
+ renderOpsFull();if(!isOp())return;
+ document.querySelectorAll('#orders details details,#stops [data-m],#orders [data-x],#stops [data-x]').forEach(e=>e.remove());
+ document.querySelectorAll('#stops [data-f]').forEach(e=>e.closest('.field').remove());
+ const k=[...$('dash').children].find(e=>e.tagName==='H3');if(k){k.nextElementSibling.remove();k.remove()}
+};
+function applyOp(){
+ if(!isOp())return;
+ const sec=$('orders').closest('section');[...sec.children].forEach(e=>{if(e.id!=='orders'&&e.tagName!=='H2'&&!e.textContent.includes('إغلاق'))e.classList.add('off')});
+ sec.querySelector('h2').textContent='🏭 خطة الإنتاج';
+ ['sType','sDept'].forEach(i=>$(i).closest('.field').classList.add('off'));$('sType').value='عطل';$('sAdd').textContent='📲 إرسال بلاغ الصيانة';
+ document.querySelectorAll('nav [data-k]').forEach(b=>{if(!['home','prod','stop'].includes(b.dataset.k))b.remove()});
+ document.querySelector('nav').style.gridTemplateColumns='repeat(3,1fr)';
+ renderOps();
+}
+const ROLES={operator:'مشغل',user:'موظف',admin:'مدير',pending:'موقوف'};
+const roleOpts=cur=>Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${k===cur?'selected':''}>${v}</option>`).join('');
+const setUser=(target,new_role,new_name)=>rest('rpc/admin_set_user',{method:'POST',body:{target,new_role,new_name}});
+async function renderUsers(){
+ if(!isAdmin())return;
+ try{const list=await rest('profiles?select=user_id,full_name,role&order=full_name');
+  $('userList').innerHTML=list.filter(p=>p.user_id!==session.uid).map(p=>`<div class="station" data-u="${p.user_id}"><div class="field"><label>الاسم</label><input value="${esc(p.full_name)}"></div><div class="field"><label>الصلاحية</label><select>${roleOpts(p.role)}</select></div><button type="button" class="secondary">💾 حفظ</button></div>`).join('')||'<p class="smallnote">لا يوجد مستخدمون آخرون</p>';
+  $('userList').querySelectorAll('button').forEach(b=>b.onclick=async()=>{const c=b.closest('[data-u]');try{await setUser(c.dataset.u,c.querySelector('select').value,c.querySelector('input').value.trim());toast('تم الحفظ')}catch(e){toast('تعذر الحفظ: '+e.message)}});
+ }catch(e){$('userList').innerHTML='<p class="smallnote">تعذر تحميل المستخدمين، تأكد من الإنترنت</p>'}
+}
+async function addUser(){
+ const name=val('uName'),email=val('uEmail'),password=$('uPass').value;
+ if(!name||!email||password.length<6){toast('اكتب الاسم والإيميل وكلمة سر 6 حروف على الأقل');return}
+ $('uAdd').disabled=true;
+ try{const r=await api('/auth/v1/signup',{method:'POST',body:{email,password}});
+  await setUser((r.user||r).id,$('uRole').value,name);
+  $('uName').value=$('uEmail').value=$('uPass').value='';toast('تم إضافة المستخدم');renderUsers();
+ }catch(e){toast('تعذر الإضافة: '+e.message)}
+ $('uAdd').disabled=false;
+}
+function startUsers(){
+ $('usersBox').hidden=!isAdmin();$('uRole').innerHTML=roleOpts('operator');$('uAdd').onclick=addUser;
+ $('usersBox').addEventListener('toggle',()=>{if($('usersBox').open)renderUsers()});
+ $('tryOp').hidden=!isAdmin();$('tryOp').onclick=()=>{localStorage.setItem('premix-try-op','1');location.reload()};
+ if(isTry()){const b=document.createElement('button');b.className='primary';b.textContent='↩️ رجوع لوضع المدير';b.onclick=()=>{localStorage.removeItem('premix-try-op');location.reload()};$('logout').after(b)}
+}
 function startOps(){
  $('mySave').onclick=()=>saveMe();$('mySign').onchange=e=>{if(e.target.files[0])readSign(e.target.files[0])};$('signDel').onclick=()=>saveMe({sign:''});
  LISTS.shiftStart=LISTS.shiftStart||'08:00';LISTS.shiftEnd=LISTS.shiftEnd||'17:00';
@@ -696,7 +744,7 @@ $('addGeneral').onclick=()=>addStation('general');
 let lastSector='أمهات';
 function defaults(){if($('sector').value==='أمهات'){addStation('female');addStation('male')}else addStation('general')}
 $('clear').onclick=()=>{if(confirm('تفريغ النموذج الحالي؟ التقارير المحفوظة لن تتأثر.')){stations=[];editingId=null;$('reportDate').value=today();$('notes').value='';$('imgReport').classList.remove('show');render();toast('تم تفريغ النموذج')}};
-fillSectors('أمهات');$('listKind').onchange=renderLists;$('addItem').onclick=()=>{const k=$('listKind').value,v=$('newItem').value.trim();if(!v)return;if(LISTS[k].includes(v)){toast('موجود بالفعل');return}LISTS[k].push(v);$('newItem').value='';saveLists();toast('تمت الإضافة')};renderLists();syncSector();defaults();renderHistory();startCloud();startOps();startNav();startPrint();
+fillSectors('أمهات');$('listKind').onchange=renderLists;$('addItem').onclick=()=>{const k=$('listKind').value,v=$('newItem').value.trim();if(!v)return;if(LISTS[k].includes(v)){toast('موجود بالفعل');return}LISTS[k].push(v);$('newItem').value='';saveLists();toast('تمت الإضافة')};renderLists();syncSector();defaults();renderHistory();startCloud();startOps();startNav();startPrint();startUsers();applyOp();
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body>
