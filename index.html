@@ -397,7 +397,7 @@ function addStop(){
  const planned=val('sType')==='مخطط';
  if(!val('sDesc')||(!planned&&!val('sTo'))){toast('اكتب الوصف واسم الشخص المبلَّغ');return}
  const run=all('order').find(o=>o.start&&!o.end);
- const s={id:newId('s'),kind:'stop',date:today(),type:val('sType'),dept:isOp()?'غير محدد':val('sDept'),desc:val('sDesc'),to:val('sTo'),reporter:myName(),order:run?`${run.sector} - ${run.station}`:'',start:new Date().toISOString()};
+ const s={id:newId('s'),kind:'stop',date:today(),type:val('sType'),dept:val('sDept'),desc:val('sDesc'),to:val('sTo'),reporter:myName(),order:run?`${run.sector} - ${run.station}`:'',start:new Date().toISOString()};
  if(!planned)window.open('https://wa.me/?text='+encodeURIComponent(`بلاغ عطل - وحدة البريمكسات\nالإدارة: ${s.dept}\nالوصف: ${s.desc}\nأمر الإنتاج: ${s.order||'—'}\nالمبلِّغ: ${s.reporter}\nإلى: ${s.to}\nوقت البلاغ: ${s.date} ${clock(s.start)}`),'_blank');
  put(s);$('sDesc').value='';
 }
@@ -677,9 +677,6 @@ renderOps=function(){
 };
 function applyOp(){
  if(!isOp())return;
- const sec=$('orders').closest('section');[...sec.children].forEach(e=>{if(e.id!=='orders'&&e.tagName!=='H2'&&!e.textContent.includes('إغلاق'))e.classList.add('off')});
- sec.querySelector('h2').textContent='🏭 خطة الإنتاج';
- ['sType','sDept'].forEach(i=>$(i).closest('.field').classList.add('off'));$('sType').value='عطل';$('sAdd').textContent='📲 إرسال بلاغ الصيانة';
  document.querySelectorAll('nav [data-k]').forEach(b=>{if(!['home','prod','stop'].includes(b.dataset.k))b.remove()});
  document.querySelector('nav').style.gridTemplateColumns='repeat(3,1fr)';
  renderOps();
